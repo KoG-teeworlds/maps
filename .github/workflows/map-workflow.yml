@@ -1,17 +1,30 @@
 name: KoG Map Workflow
 on:
   pull_request:
+    paths:
+      - '**/*.map'
+      - 'maps.csv'
+      - '.github/workflows/map-workflow.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: map-workflow-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
 
       - name: Comment on pull request
-        uses: hasura/comment-progress@v2.3.0
+        uses: hasura/comment-progress@146c635f3e325d478025e29e5043ec1c07c0e36c # v2.3.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: "KoG-teeworlds/maps"
@@ -21,11 +34,15 @@ jobs:
 
       - name: Get changed files
         id: changed-files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
         run: |
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
             changed_files=$(git diff --name-only HEAD^)
           else
-            changed_files=$(git diff --name-only ${{ github.event.before }} ${{ github.event.after }})
+            changed_files=$(git diff --name-only "$BEFORE" "$AFTER")
           fi
 
           formatted_files=$(echo "$changed_files" | tr '\n' ',' | sed 's/,$//')
@@ -49,7 +66,7 @@ jobs:
           action: check_if_vote_exists
 
       - name: Comment on pull request
-        uses: hasura/comment-progress@v2.3.0
+        uses: hasura/comment-progress@146c635f3e325d478025e29e5043ec1c07c0e36c # v2.3.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: "KoG-teeworlds/maps"

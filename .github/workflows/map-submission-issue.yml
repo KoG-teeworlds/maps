@@ -4,6 +4,12 @@ on:
   issues:
     types: [labeled]
 
+permissions: {}
+
+concurrency:
+  group: map-submission-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
 jobs:
   create-mr-from-issue:
     if: github.event.label.name == 'map-upload'
@@ -15,27 +21,31 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Extract and validate map information
         id: extract-info
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
-          # Extract map name and author from issue body
-          issue_body="${{ github.event.issue.body }}"
+          set -eu
+          # Issue text is untrusted: it is only ever read from the environment
+          issue_body="$(printf '%s' "$ISSUE_BODY" | tr -d '\r')"
 
           # Parse the issue body to extract map name
-          map_name=$(echo "$issue_body" | awk '/### Map Name/{f=1;next} /###/{f=0} f' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' | head -1)
+          map_name=$(printf '%s\n' "$issue_body" | awk '/### Map Name/{f=1;next} /###/{f=0} f' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' | head -1)
 
           # Parse the issue body to extract map author
-          map_author=$(echo "$issue_body" | awk '/### Map Author/{f=1;next} /###/{f=0} f' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' | head -1)
+          map_author=$(printf '%s\n' "$issue_body" | awk '/### Map Author/{f=1;next} /###/{f=0} f' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' | head -1)
 
           # Parse collaborators (optional field)
-          collaborators=$(echo "$issue_body" | awk '/### Collaborators/{f=1;next} /###/{f=0} f' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' | head -1)
+          collaborators=$(printf '%s\n' "$issue_body" | awk '/### Collaborators/{f=1;next} /###/{f=0} f' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' | head -1)
 
           # Parse map URL (optional field)
-          map_url=$(echo "$issue_body" | awk '/### Map File URL/{f=1;next} /###/{f=0} f' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' | head -1)
+          map_url=$(printf '%s\n' "$issue_body" | awk '/### Map File URL/{f=1;next} /###/{f=0} f' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' | head -1)
 
           # Validation
           validation_errors=""
@@ -58,82 +68,109 @@ jobs:
             validation_errors="${validation_errors}- Map author must be less than 50 characters\n"
           fi
 
+          if [ -z "$validation_errors" ]; then
+            if ! printf '%s' "$map_name" | grep -qE '^[A-Za-z0-9._-]+$'; then
+              validation_errors="${validation_errors}- Map name may only contain letters, digits, dash, underscore and dot\n"
+            fi
+            if ! printf '%s' "$map_author" | grep -qE '^[A-Za-z0-9._ -]+$'; then
+              validation_errors="${validation_errors}- Map author may only contain letters, digits, spaces, dash, underscore and dot\n"
+            fi
+          fi
+
+          # Optional fields: drop anything that does not match, never fail on them
+          if ! printf '%s' "$collaborators" | grep -qE '^[A-Za-z0-9@, -]*$'; then
+            collaborators=""
+          fi
+          if ! printf '%s' "$map_url" | grep -qE '^https://[A-Za-z0-9._~:/?#@!$&()*+=%-]+$'; then
+            map_url=""
+          fi
+
           # If there are validation errors, report them and exit
           if [ -n "$validation_errors" ]; then
-            echo "validation_failed=true" >> $GITHUB_OUTPUT
-            echo "validation_errors<<EOF" >> $GITHUB_OUTPUT
-            echo -e "$validation_errors" >> $GITHUB_OUTPUT
-            echo "EOF" >> $GITHUB_OUTPUT
+            echo "validation_failed=true" >> "$GITHUB_OUTPUT"
+            printf '%b\n' "$validation_errors" >&2
             exit 1
           fi
 
-          echo "validation_failed=false" >> $GITHUB_OUTPUT
+          echo "validation_failed=false" >> "$GITHUB_OUTPUT"
 
           # Clean up the map name for branch naming (remove special chars)
-          branch_name=$(echo "$map_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-//;s/-$//')
+          branch_name=$(printf '%s' "$map_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-//;s/-$//')
 
-          echo "map_name=$map_name" >> $GITHUB_OUTPUT
-          echo "map_author=$map_author" >> $GITHUB_OUTPUT
-          echo "collaborators=$collaborators" >> $GITHUB_OUTPUT
-          echo "map_url=$map_url" >> $GITHUB_OUTPUT
-          echo "branch_name=map-submission-$branch_name-issue-${{ github.event.issue.number }}" >> $GITHUB_OUTPUT
+          echo "map_name=$map_name" >> "$GITHUB_OUTPUT"
+          echo "map_author=$map_author" >> "$GITHUB_OUTPUT"
+          echo "collaborators=$collaborators" >> "$GITHUB_OUTPUT"
+          echo "map_url=$map_url" >> "$GITHUB_OUTPUT"
+          echo "branch_name=map-submission-$branch_name-issue-${ISSUE_NUMBER}" >> "$GITHUB_OUTPUT"
 
       - name: Create branch for map submission
+        env:
+          BRANCH_NAME: ${{ steps.extract-info.outputs.branch_name }}
+          MAP_NAME: ${{ steps.extract-info.outputs.map_name }}
+          MAP_AUTHOR: ${{ steps.extract-info.outputs.map_author }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
+          set -eu
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git checkout -b "${{ steps.extract-info.outputs.branch_name }}"
+          git checkout -b "$BRANCH_NAME"
 
           # Create a placeholder file to commit (will be replaced by actual map)
           mkdir -p maps/pending-upload
-          cat > maps/pending-upload/README-issue-${{ github.event.issue.number }}.md << 'EOF'
-          # Map Upload Pending
-
-          **Map Name:** ${{ steps.extract-info.outputs.map_name }}
-          **Author:** ${{ steps.extract-info.outputs.map_author }}
-          **Issue:** #${{ github.event.issue.number }}
-
-          This is a placeholder. Please upload your map file to this pull request.
-          EOF
+          {
+            echo "# Map Upload Pending"
+            echo
+            echo "**Map Name:** $MAP_NAME"
+            echo "**Author:** $MAP_AUTHOR"
+            echo "**Issue:** #$ISSUE_NUMBER"
+            echo
+            echo "This is a placeholder. Please upload your map file to this pull request."
+          } > "maps/pending-upload/README-issue-${ISSUE_NUMBER}.md"
 
           git add .
-          git commit -m "chore: create map submission for ${{ steps.extract-info.outputs.map_name }} (issue #${{ github.event.issue.number }})"
-          git push origin "${{ steps.extract-info.outputs.branch_name }}"
+          git commit -m "chore: create map submission for $MAP_NAME (issue #$ISSUE_NUMBER)"
+          git push origin "$BRANCH_NAME"
 
       - name: Create Pull Request
         id: create-pr
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          COLLABORATORS: ${{ steps.extract-info.outputs.collaborators }}
+          MAP_URL: ${{ steps.extract-info.outputs.map_url }}
+          MAP_NAME: ${{ steps.extract-info.outputs.map_name }}
+          MAP_AUTHOR: ${{ steps.extract-info.outputs.map_author }}
+          BRANCH_NAME: ${{ steps.extract-info.outputs.branch_name }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const collaborators = '${{ steps.extract-info.outputs.collaborators }}';
+            const collaborators = process.env.COLLABORATORS;
             const collaboratorsList = collaborators
               .split(',')
               .map(c => c.trim().replace('@', ''))
-              .filter(c => c.length > 0);
+              .filter(c => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(c));
 
             let collaboratorsText = '';
             if (collaboratorsList.length > 0) {
               collaboratorsText = '\n**Collaborators:** ' + collaboratorsList.map(c => '@' + c).join(', ');
             }
 
-            const mapUrl = '${{ steps.extract-info.outputs.map_url }}';
+            const mapUrl = process.env.MAP_URL;
             let mapUrlText = '';
             if (mapUrl && mapUrl.trim().length > 0 && mapUrl.startsWith('http')) {
               mapUrlText = '\n**Map File URL:** ' + mapUrl + '\n\n> 💡 You can download the map from the URL above, or the submitter can upload it directly to this PR.';
             }
 
-            const allowedUsers = ['@${{ github.event.issue.user.login }}'];
+            const allowedUsers = ['@' + context.payload.issue.user.login];
             if (collaboratorsList.length > 0) {
               allowedUsers.push(...collaboratorsList.map(c => '@' + c));
             }
 
-            const mapName = '${{ steps.extract-info.outputs.map_name }}';
-            const mapAuthor = '${{ steps.extract-info.outputs.map_author }}';
-            const branchName = '${{ steps.extract-info.outputs.branch_name }}';
-            const issueNumber = ${{ github.event.issue.number }};
-            const issueAuthor = '${{ github.event.issue.user.login }}';
+            const mapName = process.env.MAP_NAME;
+            const mapAuthor = process.env.MAP_AUTHOR;
+            const branchName = process.env.BRANCH_NAME;
+            const issueNumber = context.payload.issue.number;
+            const issueAuthor = context.payload.issue.user.login;
 
             const prTitle = '[Map Upload] ' + mapName;
             const collaboratorSuffix = collaboratorsList.length > 0 ? ' and collaborators' : '';
@@ -171,12 +208,16 @@ jobs:
             return pr.number;
 
       - name: Add collaborators and labels to PR
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          PR_NUMBER: ${{ steps.create-pr.outputs.result }}
+          COLLABORATORS_LIST: ${{ steps.create-pr.outputs.collaborators_list }}
+          BRANCH_NAME: ${{ steps.extract-info.outputs.branch_name }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const prNumber = ${{ steps.create-pr.outputs.result }};
-            const collaboratorsList = '${{ steps.create-pr.outputs.collaborators_list }}'.split(',').filter(c => c.length > 0);
+            const prNumber = Number(process.env.PR_NUMBER);
+            const collaboratorsList = process.env.COLLABORATORS_LIST.split(',').filter(c => c.length > 0);
 
             // Add the map-upload label to the PR
             await github.rest.issues.addLabels({
@@ -187,7 +228,7 @@ jobs:
             });
 
             // Add issue creator and collaborators as assignees
-            const assignees = ['${{ github.event.issue.user.login }}', ...collaboratorsList];
+            const assignees = [context.payload.issue.user.login, ...collaboratorsList];
             if (assignees.length > 0) {
               try {
                 await github.rest.issues.addAssignees({
@@ -204,8 +245,8 @@ jobs:
             // Comment on PR to notify collaborators
             if (collaboratorsList.length > 0) {
               const collaboratorMentions = collaboratorsList.map(c => '@' + c).join(' ');
-              const branchName = '${{ steps.extract-info.outputs.branch_name }}';
-              const issueAuthor = '${{ github.event.issue.user.login }}';
+              const branchName = process.env.BRANCH_NAME;
+              const issueAuthor = context.payload.issue.user.login;
               const commentBody = '👋 ' + collaboratorMentions + ' - You\'ve been added as a collaborator on this map submission!\n\n' +
                 'You can contribute to this PR by:\n' +
                 '1. Forking this repository (if you haven\'t already)\n' +
@@ -224,14 +265,17 @@ jobs:
             }
 
       - name: Close issue with instructions
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          PR_NUMBER: ${{ steps.create-pr.outputs.result }}
+          COLLABORATORS_LIST: ${{ steps.create-pr.outputs.collaborators_list }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const prNumber = ${{ steps.create-pr.outputs.result }};
-            const collaboratorsList = '${{ steps.create-pr.outputs.collaborators_list }}'.split(',').filter(c => c.length > 0);
-            const issueNumber = ${{ github.event.issue.number }};
-            const issueAuthor = '${{ github.event.issue.user.login }}';
+            const prNumber = Number(process.env.PR_NUMBER);
+            const collaboratorsList = process.env.COLLABORATORS_LIST.split(',').filter(c => c.length > 0);
+            const issueNumber = context.payload.issue.number;
+            const issueAuthor = context.payload.issue.user.login;
 
             let collaboratorText = '';
             if (collaboratorsList.length > 0) {
