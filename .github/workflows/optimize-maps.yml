@@ -47,6 +47,7 @@ jobs:
           echo "Changed files: $CHANGED_FILES"
 
       - name: Generate map votes
+        # Pin to a release commit (# vX.Y.Z) once the first release exists; Dependabot then bumps it
         uses: KoG-teeworlds/maps-workflow@main
         id: maps-workflow-generate-votes
         with:
