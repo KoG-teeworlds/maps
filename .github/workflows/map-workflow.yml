@@ -49,6 +49,7 @@ jobs:
           echo "changed_files=$formatted_files" >> $GITHUB_OUTPUT
 
       - name: Run maps workflow
+        # Pin to a release commit (# vX.Y.Z) once the first release exists; Dependabot then bumps it
         uses: KoG-teeworlds/maps-workflow@main
         id: maps-workflow
         with:
@@ -57,6 +58,7 @@ jobs:
           GITHUB_REPOSITORY: "KoG-teeworlds/maps"
 
       - name: Generate new vote list
+        # Pin to a release commit (# vX.Y.Z) once the first release exists; Dependabot then bumps it
         uses: KoG-teeworlds/maps-workflow@main
         id: maps-workflow-generate-votes
         with:
