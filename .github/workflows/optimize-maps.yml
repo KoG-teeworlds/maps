@@ -8,8 +8,7 @@ on:
       - 'maps.csv'
       - '.github/workflows/optimize-maps.yml'
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: optimize-maps-${{ github.ref }}
@@ -18,9 +17,13 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
 
       - name: Get changed files
@@ -47,8 +50,8 @@ jobs:
           echo "Changed files: $CHANGED_FILES"
 
       - name: Generate map votes
-        # Pin to a release commit (# vX.Y.Z) once the first release exists; Dependabot then bumps it
-        uses: KoG-teeworlds/maps-workflow@main
+        # no release exists yet: the commit of main that was reviewed; move it by hand when maps-workflow changes
+        uses: KoG-teeworlds/maps-workflow@1663513a13cafeffbd9362de581d1b71825f7c3d # main
         id: maps-workflow-generate-votes
         with:
           maps: ${{ steps.changed-files.outputs.changed_files }}
