@@ -3,22 +3,37 @@ on:
   push:
     branches:
       - 'main'
+    paths:
+      - '**/*.map'
+      - 'maps.csv'
+      - '.github/workflows/optimize-maps.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: optimize-maps-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
 
       - name: Get changed files
         id: changed-files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
         run: |
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
             changed_files=$(git diff --name-only HEAD^)
           else
-            changed_files=$(git diff --name-only ${{ github.event.before }} ${{ github.event.after }})
+            changed_files=$(git diff --name-only "$BEFORE" "$AFTER")
           fi
 
           formatted_files=$(echo "$changed_files" | tr '\n' ',' | sed 's/,$//')
@@ -26,10 +41,13 @@ jobs:
 
       - name: Debug changed files
         shell: bash
+        env:
+          CHANGED_FILES: ${{ steps.changed-files.outputs.changed_files }}
         run: |
-          echo "Changed files: ${{ steps.changed-files.outputs.changed_files }}"
+          echo "Changed files: $CHANGED_FILES"
 
       - name: Generate map votes
+        # Pin to a release commit (# vX.Y.Z) once the first release exists; Dependabot then bumps it
         uses: KoG-teeworlds/maps-workflow@main
         id: maps-workflow-generate-votes
         with:
