@@ -6,10 +6,7 @@ on:
       - 'maps.csv'
       - '.github/workflows/map-workflow.yml'
 
-permissions:
-  contents: read
-  pull-requests: write
-  issues: write
+permissions: {}
 
 concurrency:
   group: map-workflow-${{ github.event.pull_request.number }}
@@ -18,9 +15,15 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
 
       - name: Comment on pull request
@@ -49,8 +52,8 @@ jobs:
           echo "changed_files=$formatted_files" >> $GITHUB_OUTPUT
 
       - name: Run maps workflow
-        # Pin to a release commit (# vX.Y.Z) once the first release exists; Dependabot then bumps it
-        uses: KoG-teeworlds/maps-workflow@main
+        # no release exists yet: the commit of main that was reviewed; move it by hand when maps-workflow changes
+        uses: KoG-teeworlds/maps-workflow@1663513a13cafeffbd9362de581d1b71825f7c3d # main
         id: maps-workflow
         with:
           maps: ${{ steps.changed-files.outputs.changed_files }}
@@ -58,8 +61,8 @@ jobs:
           GITHUB_REPOSITORY: "KoG-teeworlds/maps"
 
       - name: Generate new vote list
-        # Pin to a release commit (# vX.Y.Z) once the first release exists; Dependabot then bumps it
-        uses: KoG-teeworlds/maps-workflow@main
+        # no release exists yet: the commit of main that was reviewed; move it by hand when maps-workflow changes
+        uses: KoG-teeworlds/maps-workflow@1663513a13cafeffbd9362de581d1b71825f7c3d # main
         id: maps-workflow-generate-votes
         with:
           maps: ${{ steps.changed-files.outputs.changed_files }}
