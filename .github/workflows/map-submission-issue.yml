@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -134,7 +134,7 @@ jobs:
 
       - name: Create Pull Request
         id: create-pr
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           COLLABORATORS: ${{ steps.extract-info.outputs.collaborators }}
           MAP_URL: ${{ steps.extract-info.outputs.map_url }}
@@ -208,7 +208,7 @@ jobs:
             return pr.number;
 
       - name: Add collaborators and labels to PR
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR_NUMBER: ${{ steps.create-pr.outputs.result }}
           COLLABORATORS_LIST: ${{ steps.create-pr.outputs.collaborators_list }}
@@ -265,7 +265,7 @@ jobs:
             }
 
       - name: Close issue with instructions
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR_NUMBER: ${{ steps.create-pr.outputs.result }}
           COLLABORATORS_LIST: ${{ steps.create-pr.outputs.collaborators_list }}
