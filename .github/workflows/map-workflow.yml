@@ -40,9 +40,9 @@ jobs:
           AFTER: ${{ github.event.after }}
         run: |
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            changed_files=$(git diff --name-only HEAD^)
+            changed_files=$(git diff --name-only --no-renames --diff-filter=AM HEAD^ -- '*.map')
           else
-            changed_files=$(git diff --name-only "$BEFORE" "$AFTER")
+            changed_files=$(git diff --name-only --no-renames --diff-filter=AM "$BEFORE" "$AFTER" -- '*.map')
           fi
 
           formatted_files=$(echo "$changed_files" | tr '\n' ',' | sed 's/,$//')
@@ -52,6 +52,7 @@ jobs:
         # Pin to a release commit (# vX.Y.Z) once the first release exists; Dependabot then bumps it
         uses: KoG-teeworlds/maps-workflow@main
         id: maps-workflow
+        if: steps.changed-files.outputs.changed_files != ''
         with:
           maps: ${{ steps.changed-files.outputs.changed_files }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -61,6 +62,7 @@ jobs:
         # Pin to a release commit (# vX.Y.Z) once the first release exists; Dependabot then bumps it
         uses: KoG-teeworlds/maps-workflow@main
         id: maps-workflow-generate-votes
+        if: steps.changed-files.outputs.changed_files != ''
         with:
           maps: ${{ steps.changed-files.outputs.changed_files }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
