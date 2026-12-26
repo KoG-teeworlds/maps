@@ -1,1 +1,4 @@
 /maps/**/* @Avolicious
+/.github/ @Avolicious
+/maps.csv @Avolicious
+/CODEOWNERS @Avolicious
